@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>FORGE — a pistol built entirely in code</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,400..900;1,400..900&family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{background:#0b0b0d}
+  body{font-family:Manrope,system-ui,sans-serif;color:#f2f0eb;background:radial-gradient(120% 90% at 50% 0%,#2b2b30 0%,#141416 52%,#080809 100%);min-height:100vh;overflow-x:hidden}
+  header{position:fixed;inset:0 0 auto 0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:20px 28px}
+  .logo{font-family:"IBM Plex Mono",monospace;letter-spacing:.35em;font-size:12px}
+  .tag{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.25em;color:#c9a86a;text-transform:uppercase}
+  #stage{position:fixed;inset:0;z-index:0}
+  canvas{display:block;width:100%;height:100%}
+  .hero{position:relative;z-index:10;pointer-events:none;padding:104px 28px 0;text-align:center}
+  .hero h1{font-family:"Bodoni Moda",serif;font-weight:900;line-height:.85;font-size:clamp(64px,14vw,180px);letter-spacing:.01em}
+  .hero h1 em{font-style:italic;font-weight:500;color:#c9a86a}
+  .hero p{margin:16px auto 0;max-width:540px;color:#cfccc4;font-size:15px;line-height:1.6}
+  .hero p b{color:#fff}
+  .panel{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:22px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:min(96vw,860px)}
+  .panel .group{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .panel button{pointer-events:auto;cursor:pointer;border:1px solid rgba(255,255,255,.25);background:rgba(12,12,14,.6);backdrop-filter:blur(10px);color:#f2f0eb;padding:11px 16px;border-radius:999px;font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;transition:all .25s}
+  .panel button:hover{border-color:#c9a86a;color:#c9a86a}
+  .panel button.on{background:#c9a86a;border-color:#c9a86a;color:#14100a;font-weight:600}
+  .panel button.act{background:rgba(160,30,40,.35);border-color:rgba(255,120,130,.5)}
+  .panel button.act:hover{border-color:#ff7a84;color:#ffb3b8}
+  .hint{position:fixed;z-index:20;right:26px;bottom:96px;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.22em;color:rgba(255,255,255,.45);text-transform:uppercase;text-align:right;line-height:2}
+  @media(max-width:640px){.hint{display:none}.hero{padding-top:88px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<header><div class="logo">FORGE &amp; IRON</div><div class="tag">100% code · 0 model files · 0 images</div></header>
+<section class="hero">
+  <h1>FOR<em>GE</em></h1>
+  <p>A pistol with <b>no 3D model file and no images</b> — slide, barrel, grip, trigger and sights are
+  <b>extruded, lathed and textured in code</b>, the same procedural way the Ember can was built.</p>
+</section>
+<div class="hint">Drag — spin<br/>Scroll — rack the slide</div>
+<div class="panel">
+  <div class="group" id="finishes">
+    <button data-f="black" class="on">Midnight</button>
+    <button data-f="tan">Desert Tan</button>
+    <button data-f="olive">Olive</button>
+    <button data-f="chrome">Chrome</button>
+  </div>
+  <div class="group">
+    <button id="rack" class="act">Rack slide</button>
+    <button id="fire" class="act">Fire</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(32, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(4.6, 1.9, 6.4);
+camera.lookAt(0, -0.1, 0);
+
+const key = new THREE.DirectionalLight(0xffffff, 2.4);
+key.position.set(4, 6, 3); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+scene.add(key);
+const rim = new THREE.PointLight(0xc9a86a, 18, 30); rim.position.set(-5, 2, -3); scene.add(rim);
+scene.add(new THREE.AmbientLight(0x404048, 0.7));
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(9, 48),
+  new THREE.ShadowMaterial({ opacity: 0.35 })
+);
+ground.rotation.x = -Math.PI/2; ground.position.y = -2.05; ground.receiveShadow = true;
+scene.add(ground);
+const disc = new THREE.Mesh(
+  new THREE.CylinderGeometry(3.1, 3.3, 0.12, 64),
+  new THREE.MeshStandardMaterial({ color:0x1c1c20, metalness:0.85, roughness:0.35 })
+);
+disc.position.y = -2.12; disc.receiveShadow = true; scene.add(disc);
+const discRing = new THREE.Mesh(
+  new THREE.TorusGeometry(3.1, 0.025, 12, 96),
+  new THREE.MeshStandardMaterial({ color:0xc9a86a, metalness:1, roughness:0.25 })
+);
+discRing.rotation.x = Math.PI/2; discRing.position.y = -2.05; scene.add(discRing);
+
+/* ---------- canvas textures (generated, no images) ---------- */
+function gripTexture(){
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#808080'; g.fillRect(0,0,256,256);
+  g.fillStyle = '#3a3a3a';
+  for (let y=0; y<16; y++) for (let x=0; x<16; x++){
+    const cx = x*16 + (y%2 ? 8 : 0), cy = y*16;
+    g.beginPath(); g.arc(cx, cy, 4.5, 0, Math.PI*2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3,3);
+  return t;
+}
+function brushedTexture(){
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8a8a8a'; g.fillRect(0,0,512,64);
+  for (let i=0; i<900; i++){
+    g.strokeStyle = `rgba(${Math.random()>0.5?255:0},${Math.random()>0.5?255:0},${Math.random()>0.5?255:0},0.05)`;
+    const y = Math.random()*64;
+    g.beginPath(); g.moveTo(0,y); g.lineTo(512, y + (Math.random()-0.5)*2); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/* ---------- materials ---------- */
+const slideMat = new THREE.MeshStandardMaterial({ color:0x232326, metalness:0.9, roughness:0.38, roughnessMap:brushedTexture() });
+const frameMat = new THREE.MeshStandardMaterial({ color:0x17171a, metalness:0.35, roughness:0.72 });
+const gripMat  = new THREE.MeshStandardMaterial({ color:0x1d1d20, metalness:0.1, roughness:0.95, bumpMap:gripTexture(), bumpScale:0.6 });
+const darkMat  = new THREE.MeshStandardMaterial({ color:0x060607, metalness:0.6, roughness:0.6 });
+const brassMat = new THREE.MeshStandardMaterial({ color:0xc9a227, metalness:1, roughness:0.28 });
+const steelMat = new THREE.MeshStandardMaterial({ color:0x9a9da2, metalness:1, roughness:0.3 });
+
+function shadowed(m){ m.castShadow = true; m.receiveShadow = true; return m; }
+function box(w,h,d,mat,x=0,y=0,z=0){
+  const m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat));
+  m.position.set(x,y,z); return m;
+}
+function extrude(points, depth, mat, bevel=0.035){
+  const s = new THREE.Shape();
+  s.moveTo(points[0][0], points[0][1]);
+  for (let i=1;i<points.length;i++) s.lineTo(points[i][0], points[i][1]);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled:true, bevelThickness:bevel, bevelSize:bevel, bevelSegments:2, steps:1 });
+  geo.translate(0,0,-depth/2);
+  return shadowed(new THREE.Mesh(geo, mat));
+}
+
+/* ---------- the pistol (points +X, grip down -Y) ---------- */
+const gun = new THREE.Group();
+scene.add(gun);
+
+/* slide group — racks back on fire */
+const slide = new THREE.Group(); gun.add(slide);
+const slideBody = extrude([[-1.78,0.22],[1.55,0.22],[1.86,0.52],[1.86,0.86],[-1.62,0.86],[-1.78,0.7]], 0.44, slideMat, 0.03);
+slide.add(slideBody);
+/* barrel + bore at the muzzle */
+const barrel = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.155,0.155,0.3,32), steelMat));
+barrel.rotation.z = Math.PI/2; barrel.position.set(1.86,0.56,0); slide.add(barrel);
+const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.085,0.32,24), darkMat);
+bore.rotation.z = Math.PI/2; bore.position.set(1.87,0.56,0); slide.add(bore);
+/* sights */
+slide.add(box(0.1,0.14,0.1, darkMat, -1.62,0.95,0));
+slide.add(box(0.05,0.12,0.06, darkMat, 1.62,0.94,0));
+const dot = new THREE.Mesh(new THREE.SphereGeometry(0.022,10,10), new THREE.MeshStandardMaterial({ color:0x7dff8a, emissive:0x2aff4a, emissiveIntensity:1.6 }));
+dot.position.set(1.62,0.96,0); slide.add(dot);
+/* rear serrations */
+for (let i=0;i<6;i++){
+  const s = box(0.045,0.5,0.5, darkMat, -1.62 + i*0.11, 0.54, 0);
+  s.rotation.z = -0.28; slide.add(s);
+}
+/* ejection port */
+slide.add(box(0.62,0.2,0.47, darkMat, 0.55, 0.78, 0));
+
+/* frame */
+gun.add(extrude([[-1.72,-0.28],[1.62,-0.28],[1.72,0.02],[1.72,0.24],[-1.6,0.24],[-1.72,0.05]], 0.38, frameMat, 0.03));
+/* picatinny rail teeth under the front */
+for (let i=0;i<4;i++) gun.add(box(0.09,0.12,0.4, frameMat, 0.95 + i*0.22, -0.38, 0));
+/* beavertail + hammer */
+const tail = box(0.34,0.12,0.3, frameMat, -1.82,-0.02,0); tail.rotation.z = 0.35; gun.add(tail);
+const hammer = box(0.1,0.26,0.14, steelMat, -1.78,0.28,0); hammer.rotation.z = 0.5; gun.add(hammer);
+
+/* trigger guard — a tube bent along a curve */
+class GuardCurve extends THREE.Curve {
+  getPoint(t){
+    const a = Math.PI * (0.08 + 0.92*t);
+    return new THREE.Vector3(0.42 + Math.cos(a)*0.42, -0.28 - Math.sin(a)*0.34, 0);
+  }
+}
+const guard = shadowed(new THREE.Mesh(new THREE.TubeGeometry(new GuardCurve(), 32, 0.05, 10), frameMat));
+gun.add(guard);
+const trigger = box(0.07,0.3,0.09, steelMat, 0.34,-0.42,0); trigger.rotation.z = 0.22; gun.add(trigger);
+
+/* grip — extruded profile, angled, canvas-stippled */
+const grip = extrude([[-0.62,-0.24],[0.28,-0.24],[0.06,-1.62],[-0.06,-1.78],[-0.62,-1.78],[-0.78,-1.6]], 0.4, gripMat, 0.05);
+grip.position.set(-1.08,0,0); grip.rotation.z = 0.1; gun.add(grip);
+/* magazine baseplate */
+const base = box(0.72,0.1,0.46, darkMat, -1.28,-1.82,0); base.rotation.z = 0.1; gun.add(base);
+/* mag release + slide stop + safety — small cylinders on the side */
+function pin(r,len,mat,x,y,z){
+  const m = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,20), mat));
+  m.rotation.x = Math.PI/2; m.position.set(x,y,z); return m;
+}
+gun.add(pin(0.075,0.46, steelMat, -0.72,-0.32,0));
+gun.add(pin(0.045,0.48, brassMat, -0.2,-0.05,0));
+gun.add(pin(0.045,0.48, brassMat, 0.9,-0.05,0));
+const stopLever = box(0.4,0.07,0.05, steelMat, -0.55,0.12,0.23); gun.add(stopLever);
+
+/* muzzle flash (hidden until fire) */
+const flash = new THREE.Group();
+const flashMat = new THREE.MeshBasicMaterial({ color:0xffc46b, transparent:true, opacity:0 });
+const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22,0.85,12), flashMat);
+cone.rotation.z = -Math.PI/2; cone.position.x = 0.45; flash.add(cone);
+const flashLight = new THREE.PointLight(0xffa63d, 0, 12); flash.add(flashLight);
+flash.position.set(2.05,0.56,0); gun.add(flash);
+
+/* ejected casings pool */
+const casings = [];
+function ejectCasing(){
+  const m = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.05,0.16,14), brassMat));
+  m.position.set(0.55,0.95,0.2);
+  m.userData.v = new THREE.Vector3(-0.6-Math.random(), 2.6+Math.random(), 1.4+Math.random());
+  m.userData.av = new THREE.Vector3(Math.random()*12, Math.random()*12, Math.random()*12);
+  m.userData.life = 0;
+  gun.add(m); casings.push(m);
+}
+
+gun.position.y = 0.25;
+gun.rotation.y = -0.5;
+
+/* ---------- finishes ---------- */
+const FINISHES = {
+  black:  { slide:0x232326, frame:0x17171a, grip:0x1d1d20, rough:0.38, metal:0.9 },
+  tan:    { slide:0xb99c6e, frame:0xa8895c, grip:0x8a6f4c, rough:0.5,  metal:0.55 },
+  olive:  { slide:0x59614a, frame:0x454b3a, grip:0x39402f, rough:0.55, metal:0.5 },
+  chrome: { slide:0xd9dbde, frame:0xb9bbbf, grip:0x242426, rough:0.12, metal:1.0 }
+};
+document.getElementById('finishes').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  document.querySelectorAll('#finishes button').forEach(x=>x.classList.toggle('on', x===b));
+  const f = FINISHES[b.dataset.f];
+  slideMat.color.setHex(f.slide); slideMat.roughness = f.rough; slideMat.metalness = f.metal;
+  frameMat.color.setHex(f.frame); gripMat.color.setHex(f.grip);
+});
+
+/* ---------- action: rack + fire ---------- */
+let rackT = 1, firing = 0;
+function rack(){ if (rackT >= 1) rackT = 0; }
+function fire(){
+  rack();
+  firing = 1;
+  flashMat.opacity = 0.95; flashLight.intensity = 60;
+  flash.scale.setScalar(0.8 + Math.random()*0.5);
+  ejectCasing();
+  setTimeout(()=>{ flashMat.opacity = 0; flashLight.intensity = 0; }, 55);
+}
+document.getElementById('rack').addEventListener('click', rack);
+document.getElementById('fire').addEventListener('click', fire);
+addEventListener('wheel', ()=>{ rack(); }, { passive:true });
+
+/* ---------- drag to spin ---------- */
+let dragging = false, px = 0, py = 0, vy = -0.5, vx = 0.12, idle = 0;
+addEventListener('pointerdown', e=>{ if(e.target.closest('.panel')) return; dragging = true; px = e.clientX; py = e.clientY; idle = 0; });
+addEventListener('pointermove', e=>{
+  if(!dragging) return;
+  vy += (e.clientX - px) * 0.005; vx += (e.clientY - py) * 0.003;
+  px = e.clientX; py = e.clientY;
+});
+addEventListener('pointerup', ()=> dragging = false);
+
+/* ---------- loop ---------- */
+const clock = new THREE.Clock();
+function tick(){
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  idle += dt;
+  if (!dragging && idle > 2) vy += (-0.5 - vy) * dt * 0.8;
+  gun.rotation.y += vy * dt * 2.2;
+  gun.rotation.x += ((THREE.MathUtils.clamp(vx,-0.5,0.6)) - gun.rotation.x) * dt * 3;
+  vx *= 0.96; if (!dragging) vy *= 0.985;
+  gun.position.y = 0.25 + Math.sin(t*1.3) * 0.05;
+
+  /* slide rack: fast back, spring return */
+  if (rackT < 1){
+    rackT = Math.min(1, rackT + dt * 3.2);
+    const p = rackT < 0.25 ? rackT/0.25 : 1 - Math.pow((rackT-0.25)/0.75, 2) * 0 + (1 - (rackT-0.25)/0.75);
+    const back = rackT < 0.25 ? rackT/0.25 : 1 - (rackT-0.25)/0.75;
+    slide.position.x = -0.48 * Math.max(0, back);
+    gun.rotation.z = firing ? -0.03 * Math.max(0, back) : 0;
+    if (rackT >= 1){ slide.position.x = 0; firing = 0; gun.rotation.z = 0; }
+  }
+  trigger.rotation.z = 0.22 + (firing ? 0.18 : 0);
+
+  /* casings physics */
+  for (let i=casings.length-1; i>=0; i--){
+    const m = casings[i];
+    m.userData.life += dt;
+    m.userData.v.y -= 6.5 * dt;
+    m.position.addScaledVector(m.userData.v, dt);
+    m.rotation.x += m.userData.av.x * dt; m.rotation.y += m.userData.av.y * dt;
+    if (m.position.y < -1.7){ m.position.y = -1.7; m.userData.v.set(0,0,0); m.userData.av.multiplyScalar(0.8); }
+    if (m.userData.life > 3){ gun.remove(m); casings.splice(i,1); }
+  }
+  discRing.rotation.z = t * 0.05;
+  renderer.render(scene, camera);
+}
+tick();
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
